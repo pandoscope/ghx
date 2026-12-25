@@ -91,3 +91,10 @@ assert_stopped() {
     run "$GHX" pr edit 5 --add-label bug --add-assignee alice --milestone no-such-milestone
     assert_stopped "ghx: milestone not found on repo: title=no-such-milestone"
 }
+
+@test "issue create with a missing label or milestone posts nothing" {
+    run "$GHX" issue create --title t --label no-such-label
+    assert_stopped "ghx: label not found on repo: name=no-such-label"
+    run "$GHX" issue create --title t --milestone no-such-milestone
+    assert_stopped "ghx: milestone not found on repo: title=no-such-milestone"
+}
