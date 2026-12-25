@@ -182,7 +182,7 @@ forgejo_apply_edit() {
     fi
     local name id
     for name in "${EDIT_REMOVE_LABELS[@]}"; do
-        id="$(forgejo_label_ids "$name" | jq -r '.[0]')"
+        id="$(forgejo_label_ids "$name" | jq -r '.[0]')" || return 1
         forgejo_api DELETE "repos/$repo_path/issues/$number/labels/$id" >/dev/null
     done
     if [[ ${#EDIT_ADD_ASSIGNEES[@]} -gt 0 || ${#EDIT_REMOVE_ASSIGNEES[@]} -gt 0 ]]; then
