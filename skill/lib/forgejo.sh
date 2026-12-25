@@ -166,12 +166,19 @@ forgejo_issue_edit() {
 # Applies parsed EDIT_* globals against the repo's REST endpoints.
 # patch-path is "issues/{n}" for both issues and PRs (Forgejo PATCHes
 # PR metadata through the issue endpoint for labels/assignees/milestone).
+# Returns: 0 once every call succeeded.
+# Errors: returns 1 when a name lookup fails, with the lookup's message;
+#   API errors per forgejo_api.
 forgejo_apply_edit() {
     local number=$1 patch_path=$2 repo_path
     repo_path="$(forgejo_repo_path)"
+    # A lookup's `exit 1` ends only its command substitution, and `set -e`
+    # is off below ghx_dispatch's `||`, so each lookup needs its own `return`.
+    local add_ids
     if [[ ${#EDIT_ADD_LABELS[@]} -gt 0 ]]; then
+        add_ids="$(forgejo_label_ids "${EDIT_ADD_LABELS[@]}")" || return 1
         forgejo_api POST "repos/$repo_path/issues/$number/labels" \
-            "$(jq -cn --argjson ids "$(forgejo_label_ids "${EDIT_ADD_LABELS[@]}")" '{labels: $ids}')" >/dev/null
+            "$(jq -cn --argjson ids "$add_ids" '{labels: $ids}')" >/dev/null
     fi
     local name id
     for name in "${EDIT_REMOVE_LABELS[@]}"; do
@@ -261,7 +268,7 @@ forgejo_pr_comment() {
 forgejo_pr_edit() {
     local number=$1
     ghx_parse_edit_flags "pr edit" "${@:2}"
-    forgejo_apply_edit "$number" "pulls/$number"
+    forgejo_apply_edit "$number" "pulls/$number" || return 1
     local repo_path
     repo_path="$(forgejo_repo_path)"
     if [[ ${#EDIT_ADD_REVIEWERS[@]} -gt 0 ]]; then
