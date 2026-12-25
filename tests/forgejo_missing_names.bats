@@ -50,3 +50,13 @@ assert_stopped() {
     run "$GHX" pr edit 5 --add-label no-such-label --add-reviewer alice
     assert_stopped "ghx: label not found on repo: name=no-such-label"
 }
+
+@test "issue edit --milestone with a missing milestone stops before any write" {
+    run "$GHX" issue edit 5 --milestone no-such-milestone
+    assert_stopped "ghx: milestone not found on repo: title=no-such-milestone"
+}
+
+@test "pr edit --milestone with a missing milestone stops before any write" {
+    run "$GHX" pr edit 5 --milestone no-such-milestone
+    assert_stopped "ghx: milestone not found on repo: title=no-such-milestone"
+}
