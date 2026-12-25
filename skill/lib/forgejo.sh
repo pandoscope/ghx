@@ -201,8 +201,10 @@ forgejo_apply_edit() {
         # Milestone 0 clears the field on Forgejo.
         forgejo_api PATCH "repos/$repo_path/$patch_path" '{"milestone":0}' >/dev/null
     elif [[ -n "$EDIT_MILESTONE" ]]; then
+        local milestone_id
+        milestone_id="$(forgejo_milestone_id "$EDIT_MILESTONE")" || exit "$?"
         forgejo_api PATCH "repos/$repo_path/$patch_path" \
-            "$(jq -cn --argjson id "$(forgejo_milestone_id "$EDIT_MILESTONE")" '{milestone: $id}')" >/dev/null
+            "$(jq -cn --argjson id "$milestone_id" '{milestone: $id}')" >/dev/null
     fi
 }
 
