@@ -167,22 +167,31 @@ forgejo_issue_edit() {
 # patch-path is "issues/{n}" for both issues and PRs (Forgejo PATCHes
 # PR metadata through the issue endpoint for labels/assignees/milestone).
 # Returns: 0 once every call succeeded.
-# Errors: returns 1 when a name lookup fails, with the lookup's message;
-#   API errors per forgejo_api.
+# Errors: returns 1 before any write when a name lookup fails, with the
+#   lookup's message; API errors per forgejo_api.
 forgejo_apply_edit() {
     local number=$1 patch_path=$2 repo_path
     repo_path="$(forgejo_repo_path)"
+    # Every name resolves before the first write, so a missing name
+    # changes nothing.
     # A lookup's `exit 1` ends only its command substitution, and `set -e`
     # is off below ghx_dispatch's `||`, so each lookup needs its own `return`.
-    local add_ids milestone_id
+    local add_ids="[]" remove_ids="[]" milestone_id=""
     if [[ ${#EDIT_ADD_LABELS[@]} -gt 0 ]]; then
         add_ids="$(forgejo_label_ids "${EDIT_ADD_LABELS[@]}")" || return 1
+    fi
+    if [[ ${#EDIT_REMOVE_LABELS[@]} -gt 0 ]]; then
+        remove_ids="$(forgejo_label_ids "${EDIT_REMOVE_LABELS[@]}")" || return 1
+    fi
+    if [[ "$EDIT_REMOVE_MILESTONE" != "true" && -n "$EDIT_MILESTONE" ]]; then
+        milestone_id="$(forgejo_milestone_id "$EDIT_MILESTONE")" || return 1
+    fi
+    if [[ "$add_ids" != "[]" ]]; then
         forgejo_api POST "repos/$repo_path/issues/$number/labels" \
             "$(jq -cn --argjson ids "$add_ids" '{labels: $ids}')" >/dev/null
     fi
-    local name id
-    for name in "${EDIT_REMOVE_LABELS[@]}"; do
-        id="$(forgejo_label_ids "$name" | jq -r '.[0]')" || return 1
+    local id
+    for id in $(jq -r '.[]' <<<"$remove_ids"); do
         forgejo_api DELETE "repos/$repo_path/issues/$number/labels/$id" >/dev/null
     done
     if [[ ${#EDIT_ADD_ASSIGNEES[@]} -gt 0 || ${#EDIT_REMOVE_ASSIGNEES[@]} -gt 0 ]]; then
@@ -200,8 +209,7 @@ forgejo_apply_edit() {
     if [[ "$EDIT_REMOVE_MILESTONE" == "true" ]]; then
         # Milestone 0 clears the field on Forgejo.
         forgejo_api PATCH "repos/$repo_path/$patch_path" '{"milestone":0}' >/dev/null
-    elif [[ -n "$EDIT_MILESTONE" ]]; then
-        milestone_id="$(forgejo_milestone_id "$EDIT_MILESTONE")" || return 1
+    elif [[ -n "$milestone_id" ]]; then
         forgejo_api PATCH "repos/$repo_path/$patch_path" \
             "$(jq -cn --argjson id "$milestone_id" '{milestone: $id}')" >/dev/null
     fi
