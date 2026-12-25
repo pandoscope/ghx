@@ -56,3 +56,30 @@ list" ]
     [ "$status" -eq 0 ]
     grep -qxF "https://git.example.com/api/v1/repos/frank/widgets/issues/1" "$MOCK_CURL_ARGV_FILE"
 }
+
+@test "forgejo: requests go to the port that an https remote names" {
+    make_repo "https://git.example.com:3000/frank/widgets.git"
+    make_mock_curl
+    export GHX_FORGEJO_TOKEN="sekrit-token-123"
+    run "$GHX" issue view 1
+    [ "$status" -eq 0 ]
+    grep -qxF "https://git.example.com:3000/api/v1/repos/frank/widgets/issues/1" "$MOCK_CURL_ARGV_FILE"
+}
+
+@test "forgejo: userinfo of an https remote is left out, its port stays" {
+    make_repo "https://frank:hunter2@git.example.com:3000/frank/widgets.git"
+    make_mock_curl
+    export GHX_FORGEJO_TOKEN="sekrit-token-123"
+    run "$GHX" issue view 1
+    [ "$status" -eq 0 ]
+    grep -qxF "https://git.example.com:3000/api/v1/repos/frank/widgets/issues/1" "$MOCK_CURL_ARGV_FILE"
+}
+
+@test "forgejo: an https remote with an IPv6 address keeps its port" {
+    make_repo "https://[::1]:3000/frank/widgets.git"
+    make_mock_curl
+    export GHX_FORGEJO_TOKEN="sekrit-token-123"
+    run "$GHX" issue view 1
+    [ "$status" -eq 0 ]
+    grep -qxF "https://[::1]:3000/api/v1/repos/frank/widgets/issues/1" "$MOCK_CURL_ARGV_FILE"
+}
