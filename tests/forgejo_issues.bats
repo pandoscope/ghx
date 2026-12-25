@@ -81,3 +81,19 @@ curl_arg_after() { awk -v f="$1" '$0==f{getline; print; exit}' "$MOCK_CURL_ARGV_
     [ "$status" -ne 0 ]
     echo "$output" | grep -qF "GHX_FORGEJO_TOKEN"
 }
+
+@test "issue create --label with a missing label exits 1, says only 'not found', creates nothing" {
+    export MOCK_CURL_STDOUT='[{"id":11,"name":"bug"}]'
+    run "$GHX" issue create --title "t" --label no-such-label
+    [ "$status" -eq 1 ]
+    [ "$output" = "ghx: label not found on repo: name=no-such-label" ]
+    [ "$(curl_writes)" -eq 0 ]
+}
+
+@test "issue create --milestone with a missing milestone exits 1, says only 'not found', creates nothing" {
+    export MOCK_CURL_STDOUT='[{"id":3,"title":"v1"}]'
+    run "$GHX" issue create --title "t" --milestone no-such-milestone
+    [ "$status" -eq 1 ]
+    [ "$output" = "ghx: milestone not found on repo: title=no-such-milestone" ]
+    [ "$(curl_writes)" -eq 0 ]
+}
