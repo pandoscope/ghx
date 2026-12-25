@@ -98,3 +98,12 @@ assert_stopped() {
     run "$GHX" issue create --title t --milestone no-such-milestone
     assert_stopped "ghx: milestone not found on repo: title=no-such-milestone"
 }
+
+@test "a failed name lookup prints only the API error" {
+    export MOCK_CURL_HTTP_CODE=403
+    echo "MOCK_CURL_STDOUT='{\"message\":\"token lacks scope\"}'" >> "$MOCK_CURL_SCRIPT"
+    run "$GHX" issue edit 5 --add-label bug
+    assert_stopped "ghx: forgejo API error 403 on GET repos/frank/widgets/labels: token lacks scope"
+    run "$GHX" issue edit 5 --milestone v1
+    assert_stopped "ghx: forgejo API error 403 on GET repos/frank/widgets/milestones: token lacks scope"
+}
