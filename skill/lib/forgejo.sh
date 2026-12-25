@@ -174,7 +174,7 @@ forgejo_apply_edit() {
     repo_path="$(forgejo_repo_path)"
     # A lookup's `exit 1` ends only its command substitution, and `set -e`
     # is off below ghx_dispatch's `||`, so each lookup needs its own `return`.
-    local add_ids
+    local add_ids milestone_id
     if [[ ${#EDIT_ADD_LABELS[@]} -gt 0 ]]; then
         add_ids="$(forgejo_label_ids "${EDIT_ADD_LABELS[@]}")" || return 1
         forgejo_api POST "repos/$repo_path/issues/$number/labels" \
@@ -201,8 +201,9 @@ forgejo_apply_edit() {
         # Milestone 0 clears the field on Forgejo.
         forgejo_api PATCH "repos/$repo_path/$patch_path" '{"milestone":0}' >/dev/null
     elif [[ -n "$EDIT_MILESTONE" ]]; then
+        milestone_id="$(forgejo_milestone_id "$EDIT_MILESTONE")" || return 1
         forgejo_api PATCH "repos/$repo_path/$patch_path" \
-            "$(jq -cn --argjson id "$(forgejo_milestone_id "$EDIT_MILESTONE")" '{milestone: $id}')" >/dev/null
+            "$(jq -cn --argjson id "$milestone_id" '{milestone: $id}')" >/dev/null
     fi
 }
 
