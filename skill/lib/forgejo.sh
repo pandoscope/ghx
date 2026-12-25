@@ -100,10 +100,11 @@ forgejo_issue_create() {
 # forgejo_label_ids <name>...
 # Resolves label names to their numeric IDs via GET repos/{o}/{r}/labels.
 # Returns (stdout): JSON array of IDs.
-# Errors: exit 1 naming the label when a name does not exist on the repo.
+# Errors: exit 1 naming the label when a name does not exist on the repo;
+#   API errors per forgejo_api.
 forgejo_label_ids() {
     local all ids
-    all="$(forgejo_api GET "repos/$(forgejo_repo_path)/labels")"
+    all="$(forgejo_api GET "repos/$(forgejo_repo_path)/labels")" || exit 1
     ids="[]"
     local name id
     for name in "$@"; do
@@ -120,11 +121,12 @@ forgejo_label_ids() {
 # forgejo_milestone_id <title>
 # Resolves a milestone title to its ID via GET repos/{o}/{r}/milestones.
 # Returns (stdout): the numeric ID.
-# Errors: exit 1 naming the milestone when it does not exist.
+# Errors: exit 1 naming the milestone when it does not exist; API errors
+#   per forgejo_api.
 forgejo_milestone_id() {
     local title=$1 id
     id="$(forgejo_api GET "repos/$(forgejo_repo_path)/milestones" \
-        | jq -r --arg t "$title" '.[] | select(.title == $t) | .id')"
+        | jq -r --arg t "$title" '.[] | select(.title == $t) | .id')" || exit 1
     if [[ -z "$id" ]]; then
         echo "ghx: milestone not found on repo: title=$title" >&2
         exit 1
