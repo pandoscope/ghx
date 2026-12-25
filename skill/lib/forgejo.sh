@@ -166,18 +166,37 @@ forgejo_issue_edit() {
 # Applies parsed EDIT_* globals against the repo's REST endpoints.
 # patch-path is "issues/{n}" for both issues and PRs (Forgejo PATCHes
 # PR metadata through the issue endpoint for labels/assignees/milestone).
+# Resolves every label name and the milestone title to its ID before
+# the first write, so a name the repo lacks leaves the issue untouched.
+# Returns: 0; individual API responses are suppressed except errors.
+# Errors: exit 1 naming the label or milestone when a name does not
+#   exist on the repo, before any write; API errors per forgejo_api.
 forgejo_apply_edit() {
     local number=$1 patch_path=$2 repo_path
     repo_path="$(forgejo_repo_path)"
+    # The dispatcher calls a handler on the left of `||`, where bash
+    # ignores errexit, so each lookup states its own exit.
+    local add_label_ids="" remove_label_ids="" milestone_id=""
     if [[ ${#EDIT_ADD_LABELS[@]} -gt 0 ]]; then
-        forgejo_api POST "repos/$repo_path/issues/$number/labels" \
-            "$(jq -cn --argjson ids "$(forgejo_label_ids "${EDIT_ADD_LABELS[@]}")" '{labels: $ids}')" >/dev/null
+        add_label_ids="$(forgejo_label_ids "${EDIT_ADD_LABELS[@]}")" || exit "$?"
     fi
-    local name id
-    for name in "${EDIT_REMOVE_LABELS[@]}"; do
-        id="$(forgejo_label_ids "$name" | jq -r '.[0]')"
-        forgejo_api DELETE "repos/$repo_path/issues/$number/labels/$id" >/dev/null
-    done
+    if [[ ${#EDIT_REMOVE_LABELS[@]} -gt 0 ]]; then
+        remove_label_ids="$(forgejo_label_ids "${EDIT_REMOVE_LABELS[@]}")" || exit "$?"
+    fi
+    if [[ "$EDIT_REMOVE_MILESTONE" != "true" && -n "$EDIT_MILESTONE" ]]; then
+        milestone_id="$(forgejo_milestone_id "$EDIT_MILESTONE")" || exit "$?"
+    fi
+
+    if [[ -n "$add_label_ids" ]]; then
+        forgejo_api POST "repos/$repo_path/issues/$number/labels" \
+            "$(jq -cn --argjson ids "$add_label_ids" '{labels: $ids}')" >/dev/null
+    fi
+    if [[ -n "$remove_label_ids" ]]; then
+        local id
+        while IFS= read -r id; do
+            forgejo_api DELETE "repos/$repo_path/issues/$number/labels/$id" >/dev/null
+        done < <(echo "$remove_label_ids" | jq -r '.[]')
+    fi
     if [[ ${#EDIT_ADD_ASSIGNEES[@]} -gt 0 || ${#EDIT_REMOVE_ASSIGNEES[@]} -gt 0 ]]; then
         # PATCH replaces the assignee list, so merge with the current one.
         local current merged
@@ -193,9 +212,9 @@ forgejo_apply_edit() {
     if [[ "$EDIT_REMOVE_MILESTONE" == "true" ]]; then
         # Milestone 0 clears the field on Forgejo.
         forgejo_api PATCH "repos/$repo_path/$patch_path" '{"milestone":0}' >/dev/null
-    elif [[ -n "$EDIT_MILESTONE" ]]; then
+    elif [[ -n "$milestone_id" ]]; then
         forgejo_api PATCH "repos/$repo_path/$patch_path" \
-            "$(jq -cn --argjson id "$(forgejo_milestone_id "$EDIT_MILESTONE")" '{milestone: $id}')" >/dev/null
+            "$(jq -cn --argjson id "$milestone_id" '{milestone: $id}')" >/dev/null
     fi
 }
 
