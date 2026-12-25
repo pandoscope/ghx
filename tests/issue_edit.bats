@@ -13,6 +13,19 @@ fj_repo() {
     export GHX_FORGEJO_TOKEN="tkn"
 }
 
+# Answers each lookup with its own body: the repo has the label "bug" and
+# the milestone "v1", and the issue has no assignee. Call after fj_repo.
+script_repo_lookups() {
+    cat > "$TEST_TMP/lookups.sh" <<'SCRIPT'
+case "${!#}" in
+    */labels) MOCK_CURL_STDOUT='[{"id":11,"name":"bug"}]' ;;
+    */milestones) MOCK_CURL_STDOUT='[{"id":3,"title":"v1"}]' ;;
+    *) MOCK_CURL_STDOUT='{"assignees":[]}' ;;
+esac
+SCRIPT
+    export MOCK_CURL_SCRIPT="$TEST_TMP/lookups.sh"
+}
+
 @test "github: allowed edit flags forward to gh" {
     make_repo "https://github.com/frank/widgets.git"
     make_mock_gh
@@ -127,4 +140,32 @@ v1" ]
     export MOCK_CURL_STDOUT='[{"id":3,"title":"v1"}]'
     assert_stops_with "ghx: milestone not found on repo: title=no-such-milestone" \
         pr edit 5 --milestone no-such-milestone
+}
+
+@test "forgejo: issue edit with a missing milestone adds no label" {
+    fj_repo
+    script_repo_lookups
+    assert_stops_with "ghx: milestone not found on repo: title=v2" \
+        issue edit 5 --add-label bug --milestone v2
+}
+
+@test "forgejo: issue edit with a missing --remove-label adds no label" {
+    fj_repo
+    script_repo_lookups
+    assert_stops_with "ghx: label not found on repo: name=no-such-label" \
+        issue edit 5 --add-label bug --remove-label no-such-label
+}
+
+@test "forgejo: issue edit with a missing milestone changes no assignee" {
+    fj_repo
+    script_repo_lookups
+    assert_stops_with "ghx: milestone not found on repo: title=v2" \
+        issue edit 5 --add-assignee alice --milestone v2
+}
+
+@test "forgejo: pr edit with a missing milestone writes neither label nor reviewer" {
+    fj_repo
+    script_repo_lookups
+    assert_stops_with "ghx: milestone not found on repo: title=v2" \
+        pr edit 5 --add-label bug --add-reviewer alice --milestone v2
 }
