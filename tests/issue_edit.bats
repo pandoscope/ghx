@@ -100,3 +100,17 @@ v1" ]
     assert_stops_with "ghx: label not found on repo: name=no-such-label" \
         pr edit 5 --add-label no-such-label
 }
+
+@test "forgejo: issue edit --remove-label with a missing label stops the edit" {
+    fj_repo
+    export MOCK_CURL_STDOUT='[{"id":11,"name":"bug"}]'
+    assert_stops_with "ghx: label not found on repo: name=no-such-label" \
+        issue edit 5 --remove-label no-such-label
+}
+
+@test "forgejo: pr edit --remove-label with a missing label stops the edit" {
+    fj_repo
+    export MOCK_CURL_STDOUT='[{"id":11,"name":"bug"}]'
+    assert_stops_with "ghx: label not found on repo: name=no-such-label" \
+        pr edit 5 --remove-label no-such-label
+}
