@@ -62,8 +62,9 @@ forgejo_api() {
 #   [--assignee <a>]... [--milestone <m>]
 # Creates an issue via POST repos/{o}/{r}/issues with a jq-built body.
 # Returns: API response JSON on stdout.
-# Errors: unknown flag -> exit 3 (not a ghx command); API errors per
-#   forgejo_api.
+# Errors: unknown flag -> exit 3 (not a ghx command); a label or
+#   milestone the repo lacks -> exit 1 naming it, before the POST;
+#   API errors per forgejo_api.
 forgejo_issue_create() {
     local title="" body="" labels=() assignees=() milestone=""
     while [[ $# -gt 0 ]]; do
@@ -76,17 +77,26 @@ forgejo_issue_create() {
             *) ghx_reject_flag "issue create" "$1" ;;
         esac
     done
+    # The dispatcher calls a handler on the left of `||`, where bash
+    # ignores errexit, so each lookup states its own exit.
+    local label_ids="" milestone_id=""
+    if [[ ${#labels[@]} -gt 0 ]]; then
+        label_ids="$(forgejo_label_ids "${labels[@]}")" || exit "$?"
+    fi
+    if [[ -n "$milestone" ]]; then
+        milestone_id="$(forgejo_milestone_id "$milestone")" || exit "$?"
+    fi
     local payload
     payload="$(jq -cn --arg title "$title" --arg body "$body" \
         '{title: $title} + (if $body != "" then {body: $body} else {} end)')"
-    if [[ ${#labels[@]} -gt 0 ]]; then
-        payload="$(echo "$payload" | jq -c --argjson ids "$(forgejo_label_ids "${labels[@]}")" '. + {labels: $ids}')"
+    if [[ -n "$label_ids" ]]; then
+        payload="$(echo "$payload" | jq -c --argjson ids "$label_ids" '. + {labels: $ids}')"
     fi
     if [[ ${#assignees[@]} -gt 0 ]]; then
         payload="$(echo "$payload" | jq -c --args '. + {assignees: $ARGS.positional}' "${assignees[@]}")"
     fi
-    if [[ -n "$milestone" ]]; then
-        payload="$(echo "$payload" | jq -c --argjson id "$(forgejo_milestone_id "$milestone")" '. + {milestone: $id}')"
+    if [[ -n "$milestone_id" ]]; then
+        payload="$(echo "$payload" | jq -c --argjson id "$milestone_id" '. + {milestone: $id}')"
     fi
     forgejo_api POST "repos/$(forgejo_repo_path)/issues" "$payload"
 }
