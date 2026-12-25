@@ -7,7 +7,6 @@ setup() { common_setup; }
 
 curl_argv() { cat "$MOCK_CURL_ARGV_FILE"; }
 curl_arg_after() { awk -v f="$1" '$0==f{getline; print; exit}' "$MOCK_CURL_ARGV_FILE"; }
-
 fj_repo() {
     make_repo "https://git.example.com/frank/widgets.git"
     make_mock_curl
@@ -86,4 +85,18 @@ v1" ]
     [ "$status" -eq 0 ]
     curl_argv | grep -qF "PATCH"
     [ "$(curl_arg_after --data | jq -c .)" = '{"milestone":0}' ]
+}
+
+@test "forgejo: issue edit --add-label with a missing label stops the edit" {
+    fj_repo
+    export MOCK_CURL_STDOUT='[{"id":11,"name":"bug"}]'
+    assert_stops_with "ghx: label not found on repo: name=no-such-label" \
+        issue edit 5 --add-label no-such-label
+}
+
+@test "forgejo: pr edit --add-label with a missing label stops the edit" {
+    fj_repo
+    export MOCK_CURL_STDOUT='[{"id":11,"name":"bug"}]'
+    assert_stops_with "ghx: label not found on repo: name=no-such-label" \
+        pr edit 5 --add-label no-such-label
 }
