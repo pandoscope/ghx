@@ -178,11 +178,13 @@ forgejo_apply_edit() {
         forgejo_api POST "repos/$repo_path/issues/$number/labels" \
             "$(jq -cn --argjson ids "$add_ids" '{labels: $ids}')" >/dev/null
     fi
-    local name id
-    for name in "${EDIT_REMOVE_LABELS[@]}"; do
-        id="$(forgejo_label_ids "$name" | jq -r '.[0]')"
-        forgejo_api DELETE "repos/$repo_path/issues/$number/labels/$id" >/dev/null
-    done
+    if [[ ${#EDIT_REMOVE_LABELS[@]} -gt 0 ]]; then
+        local remove_ids id
+        remove_ids="$(forgejo_label_ids "${EDIT_REMOVE_LABELS[@]}")" || exit "$?"
+        for id in $(echo "$remove_ids" | jq -r '.[]'); do
+            forgejo_api DELETE "repos/$repo_path/issues/$number/labels/$id" >/dev/null
+        done
+    fi
     if [[ ${#EDIT_ADD_ASSIGNEES[@]} -gt 0 || ${#EDIT_REMOVE_ASSIGNEES[@]} -gt 0 ]]; then
         # PATCH replaces the assignee list, so merge with the current one.
         local current merged
