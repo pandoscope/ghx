@@ -114,3 +114,17 @@ v1" ]
     assert_stops_with "ghx: label not found on repo: name=no-such-label" \
         pr edit 5 --remove-label no-such-label
 }
+
+@test "forgejo: issue edit --milestone with a missing title stops the edit" {
+    fj_repo
+    export MOCK_CURL_STDOUT='[{"id":3,"title":"v1"}]'
+    assert_stops_with "ghx: milestone not found on repo: title=no-such-milestone" \
+        issue edit 5 --milestone no-such-milestone
+}
+
+@test "forgejo: pr edit --milestone with a missing title stops the edit" {
+    fj_repo
+    export MOCK_CURL_STDOUT='[{"id":3,"title":"v1"}]'
+    assert_stops_with "ghx: milestone not found on repo: title=no-such-milestone" \
+        pr edit 5 --milestone no-such-milestone
+}
