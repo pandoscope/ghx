@@ -4,6 +4,7 @@
 #   GHX        — absolute path to the ghx entry point under test
 #   TEST_TMP   — per-test scratch dir (repo fixtures, logs, mock outputs)
 #   GHX_LOG_FILE — per-test log path, exported so assertions can read it
+#   write_calls, assert_stops_with — assertions on the mock curl
 #
 # Errors: setup fails the test if the repo layout is missing.
 
@@ -71,4 +72,19 @@ make_repo() {
     if [[ -n "$remote_url" ]]; then
         git remote add origin "$remote_url"
     fi
+}
+
+# Requests that change the forge; a name lookup is a GET.
+write_calls() { grep -cxE 'POST|PATCH|DELETE' "$MOCK_CURL_ARGV_FILE" || true; }
+
+# assert_stops_with <message> <ghx args...>
+# Fails the test unless ghx exits 1, prints <message> and nothing else,
+# and writes nothing.
+assert_stops_with() {
+    local message=$1
+    shift
+    run "$GHX" "$@"
+    [ "$status" -eq 1 ]
+    [ "$output" = "$message" ]
+    [ "$(write_calls)" = "0" ]
 }

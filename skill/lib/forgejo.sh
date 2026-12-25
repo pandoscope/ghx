@@ -62,8 +62,12 @@ forgejo_api() {
 #   [--assignee <a>]... [--milestone <m>]
 # Creates an issue via POST repos/{o}/{r}/issues with a jq-built body.
 # Returns: API response JSON on stdout.
-# Errors: unknown flag -> exit 3 (not a ghx command); API errors per
-#   forgejo_api.
+# Errors: unknown flag -> exit 3 (not a ghx command); a label or
+#   milestone the repo does not have -> exit 1, nothing created; API
+#   errors per forgejo_api.
+# DECISION:SCOPE — the missing-name stop of ghx#28 covers `issue create`
+# too: the ticket reports its jq error and asks "both verbs" to print
+# only the "not found" message, and the edit verbs are the other reading.
 forgejo_issue_create() {
     local title="" body="" labels=() assignees=() milestone=""
     while [[ $# -gt 0 ]]; do
@@ -80,13 +84,17 @@ forgejo_issue_create() {
     payload="$(jq -cn --arg title "$title" --arg body "$body" \
         '{title: $title} + (if $body != "" then {body: $body} else {} end)')"
     if [[ ${#labels[@]} -gt 0 ]]; then
-        payload="$(echo "$payload" | jq -c --argjson ids "$(forgejo_label_ids "${labels[@]}")" '. + {labels: $ids}')"
+        local label_ids
+        label_ids="$(forgejo_label_ids "${labels[@]}")" || exit "$?"
+        payload="$(echo "$payload" | jq -c --argjson ids "$label_ids" '. + {labels: $ids}')"
     fi
     if [[ ${#assignees[@]} -gt 0 ]]; then
         payload="$(echo "$payload" | jq -c --args '. + {assignees: $ARGS.positional}' "${assignees[@]}")"
     fi
     if [[ -n "$milestone" ]]; then
-        payload="$(echo "$payload" | jq -c --argjson id "$(forgejo_milestone_id "$milestone")" '. + {milestone: $id}')"
+        local milestone_id
+        milestone_id="$(forgejo_milestone_id "$milestone")" || exit "$?"
+        payload="$(echo "$payload" | jq -c --argjson id "$milestone_id" '. + {milestone: $id}')"
     fi
     forgejo_api POST "repos/$(forgejo_repo_path)/issues" "$payload"
 }
@@ -97,10 +105,11 @@ forgejo_issue_create() {
 # forgejo_label_ids <name>...
 # Resolves label names to their numeric IDs via GET repos/{o}/{r}/labels.
 # Returns (stdout): JSON array of IDs.
-# Errors: exit 1 naming the label when a name does not exist on the repo.
+# Errors: exit 1 naming the label when a name does not exist on the repo;
+#   API errors per forgejo_api.
 forgejo_label_ids() {
     local all ids
-    all="$(forgejo_api GET "repos/$(forgejo_repo_path)/labels")"
+    all="$(forgejo_api GET "repos/$(forgejo_repo_path)/labels")" || exit "$?"
     ids="[]"
     local name id
     for name in "$@"; do
@@ -117,11 +126,12 @@ forgejo_label_ids() {
 # forgejo_milestone_id <title>
 # Resolves a milestone title to its ID via GET repos/{o}/{r}/milestones.
 # Returns (stdout): the numeric ID.
-# Errors: exit 1 naming the milestone when it does not exist.
+# Errors: exit 1 naming the milestone when it does not exist; API errors
+#   per forgejo_api.
 forgejo_milestone_id() {
-    local title=$1 id
-    id="$(forgejo_api GET "repos/$(forgejo_repo_path)/milestones" \
-        | jq -r --arg t "$title" '.[] | select(.title == $t) | .id')"
+    local title=$1 all id
+    all="$(forgejo_api GET "repos/$(forgejo_repo_path)/milestones")" || exit "$?"
+    id="$(echo "$all" | jq -r --arg t "$title" '.[] | select(.title == $t) | .id')"
     if [[ -z "$id" ]]; then
         echo "ghx: milestone not found on repo: title=$title" >&2
         exit 1
@@ -166,18 +176,38 @@ forgejo_issue_edit() {
 # Applies parsed EDIT_* globals against the repo's REST endpoints.
 # patch-path is "issues/{n}" for both issues and PRs (Forgejo PATCHes
 # PR metadata through the issue endpoint for labels/assignees/milestone).
+# Every label and milestone name resolves before the first write. Each
+# lookup needs its own `|| exit`: ghx_dispatch runs the handler under
+# `||`, which turns errexit off.
+# Errors: exit 1 naming a label or milestone the repo does not have, with
+# nothing written; API errors per forgejo_api.
 forgejo_apply_edit() {
     local number=$1 patch_path=$2 repo_path
     repo_path="$(forgejo_repo_path)"
+    local add_ids="" remove_ids="" milestone_id=""
     if [[ ${#EDIT_ADD_LABELS[@]} -gt 0 ]]; then
-        forgejo_api POST "repos/$repo_path/issues/$number/labels" \
-            "$(jq -cn --argjson ids "$(forgejo_label_ids "${EDIT_ADD_LABELS[@]}")" '{labels: $ids}')" >/dev/null
+        add_ids="$(forgejo_label_ids "${EDIT_ADD_LABELS[@]}")" || exit "$?"
     fi
-    local name id
-    for name in "${EDIT_REMOVE_LABELS[@]}"; do
-        id="$(forgejo_label_ids "$name" | jq -r '.[0]')"
-        forgejo_api DELETE "repos/$repo_path/issues/$number/labels/$id" >/dev/null
-    done
+    if [[ ${#EDIT_REMOVE_LABELS[@]} -gt 0 ]]; then
+        remove_ids="$(forgejo_label_ids "${EDIT_REMOVE_LABELS[@]}")" || exit "$?"
+    fi
+    if [[ "$EDIT_REMOVE_MILESTONE" == "true" ]]; then
+        # Milestone 0 clears the field on Forgejo.
+        milestone_id=0
+    elif [[ -n "$EDIT_MILESTONE" ]]; then
+        milestone_id="$(forgejo_milestone_id "$EDIT_MILESTONE")" || exit "$?"
+    fi
+
+    if [[ -n "$add_ids" ]]; then
+        forgejo_api POST "repos/$repo_path/issues/$number/labels" \
+            "$(jq -cn --argjson ids "$add_ids" '{labels: $ids}')" >/dev/null
+    fi
+    if [[ -n "$remove_ids" ]]; then
+        local id
+        for id in $(echo "$remove_ids" | jq -r '.[]'); do
+            forgejo_api DELETE "repos/$repo_path/issues/$number/labels/$id" >/dev/null
+        done
+    fi
     if [[ ${#EDIT_ADD_ASSIGNEES[@]} -gt 0 || ${#EDIT_REMOVE_ASSIGNEES[@]} -gt 0 ]]; then
         # PATCH replaces the assignee list, so merge with the current one.
         local current merged
@@ -190,12 +220,9 @@ forgejo_apply_edit() {
         forgejo_api PATCH "repos/$repo_path/$patch_path" \
             "$(jq -cn --argjson a "$merged" '{assignees: $a}')" >/dev/null
     fi
-    if [[ "$EDIT_REMOVE_MILESTONE" == "true" ]]; then
-        # Milestone 0 clears the field on Forgejo.
-        forgejo_api PATCH "repos/$repo_path/$patch_path" '{"milestone":0}' >/dev/null
-    elif [[ -n "$EDIT_MILESTONE" ]]; then
+    if [[ -n "$milestone_id" ]]; then
         forgejo_api PATCH "repos/$repo_path/$patch_path" \
-            "$(jq -cn --argjson id "$(forgejo_milestone_id "$EDIT_MILESTONE")" '{milestone: $id}')" >/dev/null
+            "$(jq -cn --argjson id "$milestone_id" '{milestone: $id}')" >/dev/null
     fi
 }
 
