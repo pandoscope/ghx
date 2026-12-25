@@ -166,21 +166,34 @@ forgejo_issue_edit() {
 # Applies parsed EDIT_* globals against the repo's REST endpoints.
 # patch-path is "issues/{n}" for both issues and PRs (Forgejo PATCHes
 # PR metadata through the issue endpoint for labels/assignees/milestone).
-# A name lookup needs its own `|| exit`: ghx_dispatch runs the handler
-# under `||`, which turns errexit off, so a failed lookup does not stop
-# the edit by itself.
+# Every label and milestone name resolves before the first write. Each
+# lookup needs its own `|| exit`: ghx_dispatch runs the handler under
+# `||`, which turns errexit off.
+# Errors: exit 1 naming a label or milestone the repo does not have, with
+# nothing written; API errors per forgejo_api.
 forgejo_apply_edit() {
     local number=$1 patch_path=$2 repo_path
     repo_path="$(forgejo_repo_path)"
+    local add_ids="" remove_ids="" milestone_id=""
     if [[ ${#EDIT_ADD_LABELS[@]} -gt 0 ]]; then
-        local add_ids
         add_ids="$(forgejo_label_ids "${EDIT_ADD_LABELS[@]}")" || exit "$?"
+    fi
+    if [[ ${#EDIT_REMOVE_LABELS[@]} -gt 0 ]]; then
+        remove_ids="$(forgejo_label_ids "${EDIT_REMOVE_LABELS[@]}")" || exit "$?"
+    fi
+    if [[ "$EDIT_REMOVE_MILESTONE" == "true" ]]; then
+        # Milestone 0 clears the field on Forgejo.
+        milestone_id=0
+    elif [[ -n "$EDIT_MILESTONE" ]]; then
+        milestone_id="$(forgejo_milestone_id "$EDIT_MILESTONE")" || exit "$?"
+    fi
+
+    if [[ -n "$add_ids" ]]; then
         forgejo_api POST "repos/$repo_path/issues/$number/labels" \
             "$(jq -cn --argjson ids "$add_ids" '{labels: $ids}')" >/dev/null
     fi
-    if [[ ${#EDIT_REMOVE_LABELS[@]} -gt 0 ]]; then
-        local remove_ids id
-        remove_ids="$(forgejo_label_ids "${EDIT_REMOVE_LABELS[@]}")" || exit "$?"
+    if [[ -n "$remove_ids" ]]; then
+        local id
         for id in $(echo "$remove_ids" | jq -r '.[]'); do
             forgejo_api DELETE "repos/$repo_path/issues/$number/labels/$id" >/dev/null
         done
@@ -197,12 +210,7 @@ forgejo_apply_edit() {
         forgejo_api PATCH "repos/$repo_path/$patch_path" \
             "$(jq -cn --argjson a "$merged" '{assignees: $a}')" >/dev/null
     fi
-    if [[ "$EDIT_REMOVE_MILESTONE" == "true" ]]; then
-        # Milestone 0 clears the field on Forgejo.
-        forgejo_api PATCH "repos/$repo_path/$patch_path" '{"milestone":0}' >/dev/null
-    elif [[ -n "$EDIT_MILESTONE" ]]; then
-        local milestone_id
-        milestone_id="$(forgejo_milestone_id "$EDIT_MILESTONE")" || exit "$?"
+    if [[ -n "$milestone_id" ]]; then
         forgejo_api PATCH "repos/$repo_path/$patch_path" \
             "$(jq -cn --argjson id "$milestone_id" '{milestone: $id}')" >/dev/null
     fi
