@@ -169,3 +169,19 @@ v1" ]
     assert_stops_with "ghx: milestone not found on repo: title=v2" \
         pr edit 5 --add-label bug --add-reviewer alice --milestone v2
 }
+
+@test "forgejo: a failed label lookup reports the API error, not a missing label" {
+    fj_repo
+    export MOCK_CURL_HTTP_CODE=500
+    export MOCK_CURL_STDOUT='{"message":"boom"}'
+    assert_stops_with "ghx: forgejo API error 500 on GET repos/frank/widgets/labels: boom" \
+        issue edit 5 --add-label bug
+}
+
+@test "forgejo: a failed milestone lookup reports the API error, not a missing milestone" {
+    fj_repo
+    export MOCK_CURL_HTTP_CODE=500
+    export MOCK_CURL_STDOUT='{"message":"boom"}'
+    assert_stops_with "ghx: forgejo API error 500 on GET repos/frank/widgets/milestones: boom" \
+        issue edit 5 --milestone v1
+}
