@@ -4,7 +4,8 @@
 
 load test_helper
 
-# The mock repository has the label "bug" (id 11) and the milestone "v1" (id 3).
+# The mock repository has the labels "bug" (id 11), "docs" (id 12) and
+# "ci" (id 13), and the milestone "v1" (id 3).
 setup() {
     common_setup
     make_repo "https://git.example.com/frank/widgets.git"
@@ -13,7 +14,7 @@ setup() {
     export MOCK_CURL_SCRIPT="$TEST_TMP/curl_script.sh"
     cat > "$MOCK_CURL_SCRIPT" <<'SCRIPT'
 case "${!#}" in
-    */repos/frank/widgets/labels) MOCK_CURL_STDOUT='[{"id":11,"name":"bug"}]' ;;
+    */repos/frank/widgets/labels) MOCK_CURL_STDOUT='[{"id":11,"name":"bug"},{"id":12,"name":"docs"},{"id":13,"name":"ci"}]' ;;
     */repos/frank/widgets/milestones) MOCK_CURL_STDOUT='[{"id":3,"title":"v1"}]' ;;
 esac
 SCRIPT
@@ -69,4 +70,15 @@ assert_stopped() {
 @test "pr edit --remove-label with a missing label stops before any write" {
     run "$GHX" pr edit 5 --remove-label no-such-label
     assert_stopped "ghx: label not found on repo: name=no-such-label"
+}
+
+@test "an edit whose names all exist sends one write per change" {
+    run "$GHX" issue edit 5 --add-label bug --remove-label docs --remove-label ci --milestone v1
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+    [ "$(grep -cxE 'POST|PATCH|DELETE' "$MOCK_CURL_ARGV_FILE")" -eq 4 ]
+    grep -qxF '{"labels":[11]}' "$MOCK_CURL_ARGV_FILE"
+    grep -qF '/issues/5/labels/12' "$MOCK_CURL_ARGV_FILE"
+    grep -qF '/issues/5/labels/13' "$MOCK_CURL_ARGV_FILE"
+    grep -qxF '{"milestone":3}' "$MOCK_CURL_ARGV_FILE"
 }
