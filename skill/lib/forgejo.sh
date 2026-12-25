@@ -62,8 +62,9 @@ forgejo_api() {
 #   [--assignee <a>]... [--milestone <m>]
 # Creates an issue via POST repos/{o}/{r}/issues with a jq-built body.
 # Returns: API response JSON on stdout.
-# Errors: unknown flag -> exit 3 (not a ghx command); API errors per
-#   forgejo_api.
+# Errors: unknown flag -> exit 3 (not a ghx command); returns 1 before
+#   the POST when a name lookup fails, with the lookup's message; API
+#   errors per forgejo_api.
 forgejo_issue_create() {
     local title="" body="" labels=() assignees=() milestone=""
     while [[ $# -gt 0 ]]; do
@@ -76,17 +77,19 @@ forgejo_issue_create() {
             *) ghx_reject_flag "issue create" "$1" ;;
         esac
     done
-    local payload
+    local payload label_ids milestone_id
     payload="$(jq -cn --arg title "$title" --arg body "$body" \
         '{title: $title} + (if $body != "" then {body: $body} else {} end)')"
     if [[ ${#labels[@]} -gt 0 ]]; then
-        payload="$(echo "$payload" | jq -c --argjson ids "$(forgejo_label_ids "${labels[@]}")" '. + {labels: $ids}')"
+        label_ids="$(forgejo_label_ids "${labels[@]}")" || return 1
+        payload="$(echo "$payload" | jq -c --argjson ids "$label_ids" '. + {labels: $ids}')"
     fi
     if [[ ${#assignees[@]} -gt 0 ]]; then
         payload="$(echo "$payload" | jq -c --args '. + {assignees: $ARGS.positional}' "${assignees[@]}")"
     fi
     if [[ -n "$milestone" ]]; then
-        payload="$(echo "$payload" | jq -c --argjson id "$(forgejo_milestone_id "$milestone")" '. + {milestone: $id}')"
+        milestone_id="$(forgejo_milestone_id "$milestone")" || return 1
+        payload="$(echo "$payload" | jq -c --argjson id "$milestone_id" '. + {milestone: $id}')"
     fi
     forgejo_api POST "repos/$(forgejo_repo_path)/issues" "$payload"
 }
