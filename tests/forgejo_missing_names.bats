@@ -82,3 +82,12 @@ assert_stopped() {
     grep -qF '/issues/5/labels/13' "$MOCK_CURL_ARGV_FILE"
     grep -qxF '{"milestone":3}' "$MOCK_CURL_ARGV_FILE"
 }
+
+@test "an edit with a missing name writes none of its other changes" {
+    run "$GHX" issue edit 5 --add-label bug --remove-label no-such-label
+    assert_stopped "ghx: label not found on repo: name=no-such-label"
+    run "$GHX" issue edit 5 --remove-label docs --remove-label no-such-label
+    assert_stopped "ghx: label not found on repo: name=no-such-label"
+    run "$GHX" pr edit 5 --add-label bug --add-assignee alice --milestone no-such-milestone
+    assert_stopped "ghx: milestone not found on repo: title=no-such-milestone"
+}
