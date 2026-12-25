@@ -47,3 +47,12 @@ list" ]
     run "$GHX" issue list
     [ "$status" -eq 4 ]
 }
+
+@test "forgejo: the port of an ssh remote is not carried over to the API URL" {
+    make_repo "ssh://git@git.example.com:2222/frank/widgets.git"
+    make_mock_curl
+    export GHX_FORGEJO_TOKEN="sekrit-token-123"
+    run "$GHX" issue view 1
+    [ "$status" -eq 0 ]
+    grep -qxF "https://git.example.com/api/v1/repos/frank/widgets/issues/1" "$MOCK_CURL_ARGV_FILE"
+}
