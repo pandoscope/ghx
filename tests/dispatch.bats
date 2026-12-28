@@ -83,3 +83,31 @@ list" ]
     [ "$status" -eq 0 ]
     grep -qxF "https://[::1]:3000/api/v1/repos/frank/widgets/issues/1" "$MOCK_CURL_ARGV_FILE"
 }
+
+@test "forgejo: a user name that holds an @ stays out of the API URL" {
+    make_repo "https://frank@example.org:hunter2@git.example.com:3000/frank/widgets.git"
+    make_mock_curl
+    export GHX_FORGEJO_TOKEN="sekrit-token-123"
+    run "$GHX" issue view 1
+    [ "$status" -eq 0 ]
+    grep -qxF "https://git.example.com:3000/api/v1/repos/frank/widgets/issues/1" "$MOCK_CURL_ARGV_FILE"
+}
+
+@test "forgejo: a password that holds an @ stays out of the API URL" {
+    make_repo "https://frank:hun@ter2@git.example.com:3000/frank/widgets.git"
+    make_mock_curl
+    export GHX_FORGEJO_TOKEN="sekrit-token-123"
+    run "$GHX" issue view 1
+    [ "$status" -eq 0 ]
+    grep -qxF "https://git.example.com:3000/api/v1/repos/frank/widgets/issues/1" "$MOCK_CURL_ARGV_FILE"
+}
+
+@test "forgejo: an https remote that names no host exits 4 without a request" {
+    make_repo "https://frank:hunter2@/frank/widgets.git"
+    make_mock_curl
+    export GHX_FORGEJO_TOKEN="sekrit-token-123"
+    run "$GHX" issue view 1
+    [ "$status" -eq 4 ]
+    [ ! -e "$MOCK_CURL_ARGV_FILE" ]
+    [[ "$output" != *hunter2* ]]
+}

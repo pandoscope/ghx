@@ -34,8 +34,18 @@ ghx_detect_backend() {
     # An https remote's port is the API's port. Another scheme's port, such
     # as ssh's, belongs to that service.
     local host
-    if [[ "$url" =~ ^https://([^/@]*@)?([^/]+) ]]; then
-        host="${BASH_REMATCH[2]}"
+    if [[ "$url" == https://* ]]; then
+        # The host is what follows the last @ before the first /, so a user
+        # name or password that holds an @ stays out of the API URL.
+        host="${url#https://}"
+        host="${host%%/*}"
+        host="${host##*@}"
+        if [[ -z "$host" ]]; then
+            # The message leaves the URL out: it can hold a password.
+            echo "ghx: host detection failed — the https URL of remote 'origin' names no host" >&2
+            ghx_log host-detection-failed 4 - - "${GHX_ARGV[@]}"
+            exit 4
+        fi
     elif [[ "$url" =~ ^[a-z+]+://([^/@]*@)?([^/:]+) ]]; then
         host="${BASH_REMATCH[2]}"
     elif [[ "$url" =~ ^([^@]+@)?([^:/]+): ]]; then
