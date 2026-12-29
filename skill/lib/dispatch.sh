@@ -40,7 +40,8 @@ ghx_detect_backend() {
         host="${url#https://}"
         host="${host%%/*}"
         host="${host##*@}"
-        if [[ -z "$host" ]]; then
+        # A port alone, such as :3000, names no host either.
+        if [[ -z "$host" || "$host" == :* ]]; then
             # The message leaves the URL out: it can hold a password.
             echo "ghx: host detection failed — the https URL of remote 'origin' names no host" >&2
             ghx_log host-detection-failed 4 - - "${GHX_ARGV[@]}"

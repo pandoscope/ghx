@@ -111,3 +111,22 @@ list" ]
     [ ! -e "$MOCK_CURL_ARGV_FILE" ]
     [[ "$output" != *hunter2* ]]
 }
+
+@test "forgejo: an https remote that names only a port exits 4 without a request" {
+    make_repo "https://:3000/frank/widgets.git"
+    make_mock_curl
+    export GHX_FORGEJO_TOKEN="sekrit-token-123"
+    run "$GHX" issue view 1
+    [ "$status" -eq 4 ]
+    [ ! -e "$MOCK_CURL_ARGV_FILE" ]
+}
+
+@test "forgejo: userinfo before a port and no host exits 4 without a request" {
+    make_repo "https://frank:hunter2@:3000/frank/widgets.git"
+    make_mock_curl
+    export GHX_FORGEJO_TOKEN="sekrit-token-123"
+    run "$GHX" issue view 1
+    [ "$status" -eq 4 ]
+    [ ! -e "$MOCK_CURL_ARGV_FILE" ]
+    [[ "$output" != *hunter2* ]]
+}
