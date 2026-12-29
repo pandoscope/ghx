@@ -14,7 +14,8 @@ ghx_reject_flag() {
 
 # ghx_detect_backend
 # Detects the forge backend from the git remote "origin".
-# Returns (stdout): "github", or "forgejo <https-base-url>".
+# Returns (stdout): "github", or "forgejo <https-base-url>". The base URL
+# carries the port of an https remote, and no other scheme's port.
 # Errors: exits 4 when there is no git repo, no remote, or the remote
 # URL cannot be parsed — never guesses.
 ghx_detect_backend() {
@@ -30,8 +31,23 @@ ghx_detect_backend() {
     fi
     # Forgejo: derive https base URL from the remote host.
     # Handles https://host/owner/repo(.git) and git@host:owner/repo(.git).
+    # An https remote's port is the API's port. Another scheme's port, such
+    # as ssh's, belongs to that service.
     local host
-    if [[ "$url" =~ ^[a-z+]+://([^/@]*@)?([^/:]+) ]]; then
+    if [[ "$url" == https://* ]]; then
+        # The host is what follows the last @ before the first /, so a user
+        # name or password that holds an @ stays out of the API URL.
+        host="${url#https://}"
+        host="${host%%/*}"
+        host="${host##*@}"
+        # A port alone, such as :3000, names no host either.
+        if [[ -z "$host" || "$host" == :* ]]; then
+            # The message leaves the URL out: it can hold a password.
+            echo "ghx: host detection failed — the https URL of remote 'origin' names no host" >&2
+            ghx_log host-detection-failed 4 - - "${GHX_ARGV[@]}"
+            exit 4
+        fi
+    elif [[ "$url" =~ ^[a-z+]+://([^/@]*@)?([^/:]+) ]]; then
         host="${BASH_REMATCH[2]}"
     elif [[ "$url" =~ ^([^@]+@)?([^:/]+): ]]; then
         host="${BASH_REMATCH[2]}"
