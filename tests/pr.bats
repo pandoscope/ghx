@@ -141,3 +141,30 @@ gh_repo() {
     run "$GHX" pr status
     [ "$(tr '\n' ' ' < "$MOCK_GH_ARGV_FILE")" = "pr status " ]
 }
+
+@test "forgejo: pr edit --add-label with a missing label exits 1, says only 'not found', writes nothing" {
+    fj_repo
+    export MOCK_CURL_STDOUT='[{"id":11,"name":"bug"}]'
+    run "$GHX" pr edit 5 --add-label no-such-label
+    [ "$status" -eq 1 ]
+    [ "$output" = "ghx: label not found on repo: name=no-such-label" ]
+    [ "$(curl_writes)" -eq 0 ]
+}
+
+@test "forgejo: pr edit --milestone with a missing milestone exits 1, says only 'not found', writes nothing" {
+    fj_repo
+    export MOCK_CURL_STDOUT='[{"id":3,"title":"v1"}]'
+    run "$GHX" pr edit 5 --milestone no-such-milestone
+    [ "$status" -eq 1 ]
+    [ "$output" = "ghx: milestone not found on repo: title=no-such-milestone" ]
+    [ "$(curl_writes)" -eq 0 ]
+}
+
+@test "forgejo: pr edit --remove-label with a missing label exits 1, says only 'not found', writes nothing" {
+    fj_repo
+    export MOCK_CURL_STDOUT='[{"id":11,"name":"bug"}]'
+    run "$GHX" pr edit 5 --remove-label no-such-label
+    [ "$status" -eq 1 ]
+    [ "$output" = "ghx: label not found on repo: name=no-such-label" ]
+    [ "$(curl_writes)" -eq 0 ]
+}

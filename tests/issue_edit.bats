@@ -87,3 +87,41 @@ v1" ]
     curl_argv | grep -qF "PATCH"
     [ "$(curl_arg_after --data | jq -c .)" = '{"milestone":0}' ]
 }
+
+@test "forgejo: issue edit --add-label with a missing label exits 1, says only 'not found', writes nothing" {
+    fj_repo
+    export MOCK_CURL_STDOUT='[{"id":11,"name":"bug"}]'
+    run "$GHX" issue edit 5 --add-label no-such-label
+    [ "$status" -eq 1 ]
+    [ "$output" = "ghx: label not found on repo: name=no-such-label" ]
+    [ "$(curl_writes)" -eq 0 ]
+}
+
+@test "forgejo: issue edit --milestone with a missing milestone exits 1, says only 'not found', writes nothing" {
+    fj_repo
+    export MOCK_CURL_STDOUT='[{"id":3,"title":"v1"}]'
+    run "$GHX" issue edit 5 --milestone no-such-milestone
+    [ "$status" -eq 1 ]
+    [ "$output" = "ghx: milestone not found on repo: title=no-such-milestone" ]
+    [ "$(curl_writes)" -eq 0 ]
+}
+
+@test "forgejo: issue edit --remove-label with a missing label exits 1, says only 'not found', writes nothing" {
+    fj_repo
+    export MOCK_CURL_STDOUT='[{"id":11,"name":"bug"}]'
+    run "$GHX" issue edit 5 --remove-label no-such-label
+    [ "$status" -eq 1 ]
+    [ "$output" = "ghx: label not found on repo: name=no-such-label" ]
+    [ "$(curl_writes)" -eq 0 ]
+}
+
+@test "forgejo: issue edit resolves every name before the first write" {
+    fj_repo
+    # The same list answers the label and the milestone lookup:
+    # the label "bug" exists, the milestone "no-such-milestone" does not.
+    export MOCK_CURL_STDOUT='[{"id":11,"name":"bug","title":"v1"}]'
+    run "$GHX" issue edit 5 --add-label bug --remove-label bug --add-assignee alice --milestone no-such-milestone
+    [ "$status" -eq 1 ]
+    [ "$output" = "ghx: milestone not found on repo: title=no-such-milestone" ]
+    [ "$(curl_writes)" -eq 0 ]
+}

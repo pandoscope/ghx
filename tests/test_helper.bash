@@ -60,6 +60,17 @@ EOF
     export PATH="$TEST_TMP/bin:$PATH"
 }
 
+# Count the write calls the mock `curl` recorded.
+# A write is any call that is not a GET: ghx passes the method after -X.
+# Returns (stdout): the count, 0 when curl was never called.
+curl_writes() {
+    if [[ ! -f "$MOCK_CURL_ARGV_FILE" ]]; then
+        echo 0
+        return
+    fi
+    grep -cE '^(POST|PATCH|DELETE|PUT)$' "$MOCK_CURL_ARGV_FILE" || true
+}
+
 # Create a git repo fixture with the given remote URL (or none if omitted)
 # and cd into it. Returns: prints nothing; cwd is the new repo.
 make_repo() {
