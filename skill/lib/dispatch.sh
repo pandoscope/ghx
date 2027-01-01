@@ -31,8 +31,8 @@ ghx_scp_authority() {
 # Detects the forge backend from the git remote "origin".
 # Returns (stdout): "github", or "forgejo <https-base-url>". The base URL
 # carries the port of an https remote, and no other scheme's port.
-# Errors: exits 4 when there is no git repo, no remote, or the remote
-# URL cannot be parsed — never guesses.
+# Errors: exits 4 when there is no git repo, no remote, the remote URL
+# names no host, or it cannot be parsed — never guesses.
 ghx_detect_backend() {
     local url
     if ! url="$(git remote get-url origin 2>/dev/null)"; then
@@ -46,33 +46,35 @@ ghx_detect_backend() {
     fi
     # Forgejo: derive https base URL from the remote host.
     # Handles https://host/owner/repo(.git) and git@host:owner/repo(.git).
-    # An https remote's port is the API's port. Another scheme's port, such
-    # as ssh's, belongs to that service.
+    # The host is what follows the last @ of the authority, so a user name or
+    # password that holds an @ stays out of the API URL.
     local host scp_authority
     scp_authority="$(ghx_scp_authority "$url")"
-    if [[ "$url" == https://* ]]; then
-        # The host is what follows the last @ before the first /, so a user
-        # name or password that holds an @ stays out of the API URL.
-        host="${url#https://}"
+    if [[ "$url" =~ ^[A-Za-z][A-Za-z0-9+.-]*:// ]]; then
+        host="${url#*://}"
         host="${host%%/*}"
         host="${host##*@}"
-        # A port alone, such as :3000, names no host either.
-        if [[ -z "$host" || "$host" == :* ]]; then
-            # The message leaves the URL out: it can hold a password.
-            echo "ghx: host detection failed — the https URL of remote 'origin' names no host" >&2
-            ghx_log host-detection-failed 4 - - "${GHX_ARGV[@]}"
-            exit 4
+        # An https remote's port is the API's port. Another scheme's port,
+        # such as ssh's, belongs to that service. A port alone, such as
+        # :3000, names no host.
+        if [[ "$host" == :* || "${url,,}" != https://* ]]; then
+            host="${host%%:*}"
         fi
-    elif [[ "$url" =~ ^[a-z+]+://([^/]*@)?([^/:@]+) ]]; then
-        host="${BASH_REMATCH[2]}"
-    elif [[ "$scp_authority" != "$url" ]]; then
+    elif [[ "$scp_authority" != "$url" && "$scp_authority" != */* ]]; then
         host="${scp_authority##*@}"
         if [[ "$host" != \[*\] ]]; then
             # git also reads "[user@host:port]:path"; the port is ssh's.
             host="${host%%[]:]*}"
         fi
     else
+        # git reads a URL with a / before its first : as a local path.
         echo "ghx: host detection failed — cannot parse remote URL: $url" >&2
+        ghx_log host-detection-failed 4 - - "${GHX_ARGV[@]}"
+        exit 4
+    fi
+    if [[ -z "$host" ]]; then
+        # The message leaves the URL out: it can hold a password.
+        echo "ghx: host detection failed — the URL of remote 'origin' names no host" >&2
         ghx_log host-detection-failed 4 - - "${GHX_ARGV[@]}"
         exit 4
     fi
