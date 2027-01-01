@@ -130,3 +130,44 @@ list" ]
     [ ! -e "$MOCK_CURL_ARGV_FILE" ]
     [[ "$output" != *hunter2* ]]
 }
+
+# view_issue_of <remote-url>
+# Runs `ghx issue view 1` in a repo with that remote and a mocked curl.
+# Returns: $status and $output as set by `run`.
+view_issue_of() {
+    make_repo "$1"
+    make_mock_curl
+    export GHX_FORGEJO_TOKEN="sekrit-token-123"
+    run "$GHX" issue view 1
+}
+
+# assert_only_request_to <url>
+# Returns: 0 when ghx succeeded and the mocked curl got this URL and no other.
+assert_only_request_to() {
+    echo "status=$status output=$output"
+    [ "$status" -eq 0 ]
+    local requested
+    requested="$(grep -E '^https?://' "$MOCK_CURL_ARGV_FILE")"
+    echo "requested=$requested"
+    [ "$requested" = "$1" ]
+}
+
+@test "forgejo: a user name that holds an @ in an http remote stays out of the API URL" {
+    view_issue_of "http://frank@example.org:hunter2@git.example.com/frank/widgets.git"
+    assert_only_request_to "https://git.example.com/api/v1/repos/frank/widgets/issues/1"
+}
+
+@test "forgejo: a password that holds an @ in an http remote stays out of the API URL" {
+    view_issue_of "http://frank:hun@ter2@git.example.com/frank/widgets.git"
+    assert_only_request_to "https://git.example.com/api/v1/repos/frank/widgets/issues/1"
+}
+
+@test "forgejo: a user name that holds an @ in an ssh remote stays out of the API URL" {
+    view_issue_of "ssh://frank@example.org@git.example.com:2222/frank/widgets.git"
+    assert_only_request_to "https://git.example.com/api/v1/repos/frank/widgets/issues/1"
+}
+
+@test "forgejo: an @ in the path of an ssh remote is no end of userinfo" {
+    view_issue_of "ssh://git@git.example.com/frank/wid@gets.git"
+    assert_only_request_to "https://git.example.com/api/v1/repos/frank/wid@gets/issues/1"
+}
