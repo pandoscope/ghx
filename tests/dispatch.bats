@@ -171,3 +171,33 @@ assert_only_request_to() {
     view_issue_of "ssh://git@git.example.com/frank/wid@gets.git"
     assert_only_request_to "https://git.example.com/api/v1/repos/frank/wid@gets/issues/1"
 }
+
+@test "forgejo: a user name that holds an @ in an scp remote stays out of the API URL" {
+    view_issue_of "frank@example.org@git.example.com:frank/widgets.git"
+    assert_only_request_to "https://git.example.com/api/v1/repos/frank/widgets/issues/1"
+}
+
+@test "forgejo: a user name before a bracketed scp host stays out of the API URL" {
+    view_issue_of "frank@example.org@[::1]:frank/widgets.git"
+    assert_only_request_to "https://[::1]/api/v1/repos/frank/widgets/issues/1"
+}
+
+@test "forgejo: userinfo inside the brackets of an scp remote stays out of the API URL" {
+    view_issue_of "[frank:hun@ter2@git.example.com:2222]:frank/widgets.git"
+    assert_only_request_to "https://git.example.com/api/v1/repos/frank/widgets/issues/1"
+}
+
+@test "forgejo: a user name with a colon in brackets stays out of the API URL" {
+    view_issue_of "fr[an:k]@git.example.com:frank/widgets.git"
+    assert_only_request_to "https://git.example.com/api/v1/repos/frank/widgets/issues/1"
+}
+
+@test "forgejo: an unclosed bracket in an scp user name does not hide the host" {
+    view_issue_of "fr[ank@git.example.com:frank/widgets.git"
+    assert_only_request_to "https://git.example.com/api/v1/repos/frank/widgets/issues/1"
+}
+
+@test "forgejo: an @ in the path of an scp remote is no end of userinfo" {
+    view_issue_of "git.example.com:frank/wid@gets.git"
+    assert_only_request_to "https://git.example.com/api/v1/repos/frank/wid@gets/issues/1"
+}
