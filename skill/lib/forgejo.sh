@@ -11,7 +11,7 @@ forgejo_repo_path() {
     url="$(git remote get-url origin)"
     path="${url#*://*/}"          # https://host/owner/repo(.git)
     if [[ "$path" == "$url" ]]; then
-        path="${url#*:}"          # git@host:owner/repo(.git)
+        path="${url#"$(ghx_scp_authority "$url")":}" # git@host:owner/repo(.git)
     fi
     path="${path%.git}"
     if [[ ! "$path" == */* ]]; then

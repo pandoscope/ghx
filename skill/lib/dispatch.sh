@@ -12,6 +12,21 @@ ghx_reject_flag() {
     exit 3
 }
 
+# ghx_scp_authority <remote-url>
+# Cuts the authority, "[user@]host", out of an scp-style remote URL. It ends
+# at the first ":" that stands outside square brackets, because a bracketed
+# IPv6 address holds colons too. A "[" that is never closed counts as text.
+# Returns (stdout): the authority, or the whole URL when it holds no ":".
+ghx_scp_authority() {
+    local url=$1
+    local until_colon='^(([^:[]|\[[^]]*\])*):'
+    if [[ "$url" =~ $until_colon ]]; then
+        echo "${BASH_REMATCH[1]}"
+    else
+        echo "${url%%:*}"
+    fi
+}
+
 # ghx_detect_backend
 # Detects the forge backend from the git remote "origin".
 # Returns (stdout): "github", or "forgejo <https-base-url>". The base URL
@@ -33,7 +48,8 @@ ghx_detect_backend() {
     # Handles https://host/owner/repo(.git) and git@host:owner/repo(.git).
     # An https remote's port is the API's port. Another scheme's port, such
     # as ssh's, belongs to that service.
-    local host
+    local host scp_authority
+    scp_authority="$(ghx_scp_authority "$url")"
     if [[ "$url" == https://* ]]; then
         # The host is what follows the last @ before the first /, so a user
         # name or password that holds an @ stays out of the API URL.
@@ -49,8 +65,12 @@ ghx_detect_backend() {
         fi
     elif [[ "$url" =~ ^[a-z+]+://([^/]*@)?([^/:@]+) ]]; then
         host="${BASH_REMATCH[2]}"
-    elif [[ "$url" =~ ^([^@]+@)?([^:/]+): ]]; then
-        host="${BASH_REMATCH[2]}"
+    elif [[ "$scp_authority" != "$url" ]]; then
+        host="${scp_authority##*@}"
+        if [[ "$host" != \[*\] ]]; then
+            # git also reads "[user@host:port]:path"; the port is ssh's.
+            host="${host%%[]:]*}"
+        fi
     else
         echo "ghx: host detection failed — cannot parse remote URL: $url" >&2
         ghx_log host-detection-failed 4 - - "${GHX_ARGV[@]}"
