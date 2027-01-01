@@ -201,3 +201,59 @@ assert_only_request_to() {
     view_issue_of "git.example.com:frank/wid@gets.git"
     assert_only_request_to "https://git.example.com/api/v1/repos/frank/wid@gets/issues/1"
 }
+
+# assert_no_host_exit
+# Returns: 0 when ghx exited 4 with the no-host message, sent no request and
+# printed neither the user name nor the password of the remote.
+assert_no_host_exit() {
+    echo "status=$status output=$output"
+    [ "$status" -eq 4 ]
+    [ ! -e "$MOCK_CURL_ARGV_FILE" ]
+    [[ "$output" == *"names no host"* ]]
+    [[ "$output" != *frank* ]]
+    [[ "$output" != *hunter2* ]]
+}
+
+@test "forgejo: a file remote exits 4 without a request" {
+    view_issue_of "file:///srv/git/frank/widgets.git"
+    assert_no_host_exit
+}
+
+@test "forgejo: an http remote that names only a port exits 4 without a request" {
+    view_issue_of "http://:3000/frank/widgets.git"
+    assert_no_host_exit
+}
+
+@test "forgejo: an ssh remote that names only a port exits 4 without a request" {
+    view_issue_of "ssh://:2222/frank/widgets.git"
+    assert_no_host_exit
+}
+
+@test "forgejo: userinfo before a port and no host in an http remote exits 4 without a request" {
+    view_issue_of "http://frank:hunter2@:3000/frank/widgets.git"
+    assert_no_host_exit
+}
+
+@test "forgejo: a scheme with a digit or a capital is no host" {
+    view_issue_of "s3:///frank/widgets.git"
+    assert_no_host_exit
+    git remote set-url origin "HTTP://:3000/frank/widgets.git"
+    run "$GHX" issue view 1
+    assert_no_host_exit
+}
+
+@test "forgejo: an https remote with a scheme in capitals keeps its port" {
+    view_issue_of "HTTPS://git.example.com:3000/frank/widgets.git"
+    assert_only_request_to "https://git.example.com:3000/api/v1/repos/frank/widgets/issues/1"
+}
+
+@test "forgejo: an scp remote that names no host exits 4 without a request" {
+    view_issue_of "frank@:frank/widgets.git"
+    assert_no_host_exit
+}
+
+@test "forgejo: a local path that holds an @ and a colon exits 4 without a request" {
+    view_issue_of "/srv/frank@example.org:git/widgets.git"
+    [ "$status" -eq 4 ]
+    [ ! -e "$MOCK_CURL_ARGV_FILE" ]
+}
