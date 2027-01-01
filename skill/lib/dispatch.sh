@@ -47,7 +47,7 @@ ghx_detect_backend() {
             ghx_log host-detection-failed 4 - - "${GHX_ARGV[@]}"
             exit 4
         fi
-    elif [[ "$url" =~ ^[a-z+]+://([^/@]*@)?([^/:]+) ]]; then
+    elif [[ "$url" =~ ^[a-z+]+://([^/]*@)?([^/:@]+) ]]; then
         host="${BASH_REMATCH[2]}"
     elif [[ "$url" =~ ^([^@]+@)?([^:/]+): ]]; then
         host="${BASH_REMATCH[2]}"
